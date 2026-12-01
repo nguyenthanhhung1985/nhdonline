@@ -1,0 +1,327 @@
+{
+  "entities": {
+    "AdminAccount": {
+      "title": "AdminAccount",
+      "description": "Authorized administrator accounts with full management access.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "addedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "addedBy", "createdAt"]
+    },
+    "LessonConfig": {
+      "title": "LessonConfig",
+      "description": "Administrator video override and teacher note for a Grade 10 Math lesson.",
+      "type": "object",
+      "properties": {
+        "topicId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "customVideoUrl": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "teacherNote": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["topicId", "customVideoUrl", "teacherNote", "updatedBy", "updatedAt"]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "Class announcement or assignment notice created by an administrator.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1200
+        },
+        "targetClass": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "topicId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "isActive": {
+          "type": "boolean"
+        },
+        "authorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "title", "message", "targetClass", "topicId", "isActive", "authorUid", "createdAt", "updatedAt"]
+    },
+    "AppSettings": {
+      "title": "AppSettings",
+      "description": "Global application settings managed by administrators.",
+      "type": "object",
+      "properties": {
+        "schoolName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "welcomeBanner": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "webhookUrl": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "requirePhoneLogin": {
+          "type": "boolean"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["schoolName", "welcomeBanner", "webhookUrl", "updatedBy", "updatedAt"]
+    },
+    "StudentPhone": {
+      "title": "StudentPhone",
+      "description": "Authorized student phone record managed by administrators (admin-only PII).",
+      "type": "object",
+      "properties": {
+        "phone": {
+          "type": "string",
+          "minLength": 9,
+          "maxLength": 15,
+          "pattern": "^[0-9]{9,15}$"
+        },
+        "phoneHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "studentName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "className": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "isActive": {
+          "type": "boolean"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["phone", "phoneHash", "studentName", "className", "note", "isActive", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "StudentLoginIndex": {
+      "title": "StudentLoginIndex",
+      "description": "Zero-PII hashed phone verification index for student login checks.",
+      "type": "object",
+      "properties": {
+        "phoneHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "isActive": {
+          "type": "boolean"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["phoneHash", "isActive", "updatedBy", "updatedAt"]
+    },
+    "ExamReport": {
+      "title": "ExamReport",
+      "description": "Student exam submission summary logged for administrator review.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "studentName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "studentClass": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "topicId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "topicTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "grade": {
+          "type": "number"
+        },
+        "totalScore": {
+          "type": "number"
+        },
+        "partAScore": {
+          "type": "number"
+        },
+        "partBScore": {
+          "type": "number"
+        },
+        "partCScore": {
+          "type": "number"
+        },
+        "partDScore": {
+          "type": "number"
+        },
+        "wrongQuestions": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "studentName",
+        "studentClass",
+        "topicId",
+        "topicTitle",
+        "grade",
+        "totalScore",
+        "partAScore",
+        "partBScore",
+        "partCScore",
+        "partDScore",
+        "wrongQuestions",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminAccount" },
+      "description": "Authorized admin users"
+    },
+    "/lesson_configs/{topicId}": {
+      "schema": { "$ref": "#/entities/LessonConfig" },
+      "description": "Admin-configured video URLs and teacher notes per lesson"
+    },
+    "/announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/Announcement" },
+      "description": "Class announcements and homework tasks"
+    },
+    "/app_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/AppSettings" },
+      "description": "Global school, webhook, and student phone login configuration"
+    },
+    "/student_phones/{phoneId}": {
+      "schema": { "$ref": "#/entities/StudentPhone" },
+      "description": "Admin-managed list of authorized student phone numbers (PII isolated)"
+    },
+    "/student_login_index/{phoneHash}": {
+      "schema": { "$ref": "#/entities/StudentLoginIndex" },
+      "description": "Zero-PII hashed index used to verify allowed student phones during login"
+    },
+    "/exam_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/ExamReport" },
+      "description": "Student exam score reports for administrator analytics"
+    }
+  }
+}

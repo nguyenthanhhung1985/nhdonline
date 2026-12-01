@@ -1,0 +1,6 @@
+{
+  "name": "Toán THPT — Kết Nối Tri Thức",
+  "description": "Ứng dụng học tập Toán THPT (Lớp 10, 11, 12) theo chương trình SGK Kết nối tri thức với cuộc sống: công thức KaTeX, mô phỏng hình học & đồ thị tương tác, luyện đề 35 câu chuẩn Bộ GD&ĐT và gia sư Socratic.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
