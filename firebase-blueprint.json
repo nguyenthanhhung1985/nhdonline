@@ -26,12 +26,84 @@
           "minLength": 1,
           "maxLength": 128
         },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "co_admin"]
+        },
+        "inviteId": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 200
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
         }
       },
       "required": ["uid", "email", "displayName", "addedBy", "createdAt"]
+    },
+    "AdminInvite": {
+      "title": "AdminInvite",
+      "description": "Email-hashed co-admin invitation managed by the primary administrator.",
+      "type": "object",
+      "properties": {
+        "emailHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "isActive": {
+          "type": "boolean"
+        },
+        "addedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "activatedUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "emailHash",
+        "email",
+        "displayName",
+        "note",
+        "isActive",
+        "addedBy",
+        "activatedUid",
+        "createdAt",
+        "updatedAt"
+      ]
     },
     "LessonConfig": {
       "title": "LessonConfig",
@@ -298,6 +370,10 @@
     "/admins/{adminId}": {
       "schema": { "$ref": "#/entities/AdminAccount" },
       "description": "Authorized admin users"
+    },
+    "/admin_invites/{emailHash}": {
+      "schema": { "$ref": "#/entities/AdminInvite" },
+      "description": "Email-hashed invitations for co-admins (bạn quản trị)"
     },
     "/lesson_configs/{topicId}": {
       "schema": { "$ref": "#/entities/LessonConfig" },

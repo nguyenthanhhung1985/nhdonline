@@ -11,8 +11,10 @@ import {
   Lock,
   LogIn,
   LogOut,
+  Mail,
   Phone,
   Plus,
+  RefreshCw,
   RotateCcw,
   Save,
   Search,
@@ -22,7 +24,9 @@ import {
   Trash2,
   Unlock,
   Upload,
+  UserCheck,
   UserPlus,
+  Users,
   Video,
   X,
 } from 'lucide-react';
@@ -38,26 +42,30 @@ import {
   addAdminAccount,
   batchUpsertStudentPhones,
   deleteAdminAccount,
+  deleteAdminInvite,
   deleteAnnouncement,
   deleteExamReport,
   deleteLessonConfig,
   deleteStudentPhone,
-  getStudentPhoneRecord,
   normalizePhoneNumber,
   saveAnnouncement,
   saveAppSettings,
   setRequirePhoneLoginSetting,
   subscribeAdminAccounts,
+  subscribeAdminInvites,
   subscribeAllAnnouncementsAdmin,
   subscribeExamReportsAdmin,
   subscribeStudentPhonesAdmin,
+  toggleAdminInviteActive,
   toggleAnnouncementActive,
   toggleStudentPhoneActive,
+  upsertAdminInvite,
   upsertLessonConfig,
   upsertStudentPhone,
 } from '../services/firestoreService';
 import {
   AdminAccountRecord,
+  AdminInviteRecord,
   AnnouncementRecord,
   AppSettingsRecord,
   ExamReportRecord,
@@ -201,6 +209,10 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
   const [authLoading, setAuthLoading] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
   const [isBootstrap, setIsBootstrap] = useState(false);
+  const [roleLabel, setRoleLabel] = useState('');
+  const [adminDisplayName, setAdminDisplayName] = useState('');
+  const [loginMode, setLoginMode] = useState<'co_admin' | 'primary'>('co_admin');
+  const [recheckingRole, setRecheckingRole] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
   const [activeTab, setActiveTab] = useState<AdminTab>('reports');
@@ -210,6 +222,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
   const [reports, setReports] = useState<ExamReportRecord[]>([]);
   const [announcements, setAnnouncements] = useState<AnnouncementRecord[]>([]);
   const [adminAccounts, setAdminAccounts] = useState<AdminAccountRecord[]>([]);
+  const [adminInvites, setAdminInvites] = useState<AdminInviteRecord[]>([]);
   const [studentPhones, setStudentPhones] = useState<StudentPhoneRecord[]>([]);
 
   // Tab 1: Reports filter
@@ -231,9 +244,6 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
   const [savingBatchPhones, setSavingBatchPhones] = useState(false);
   const [togglingRequirePhone, setTogglingRequirePhone] = useState(false);
   const [confirmDeletePhone, setConfirmDeletePhone] = useState<string | null>(null);
-  const [lookupPhoneInput, setLookupPhoneInput] = useState('');
-  const [lookupPhoneResult, setLookupPhoneResult] = useState<StudentPhoneRecord | null>(null);
-  const [lookupPhoneSearched, setLookupPhoneSearched] = useState(false);
 
   // Tab 2: Video manager state
   const [videoSearch, setVideoSearch] = useState('');
@@ -258,11 +268,18 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
   const [webhookUrl, setWebhookUrl] = useState(appSettings?.webhookUrl || '');
   const [savingSettings, setSavingSettings] = useState(false);
 
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteName, setInviteName] = useState('');
+  const [inviteNote, setInviteNote] = useState('');
+  const [savingInvite, setSavingInvite] = useState(false);
+  const [showUidGrantForm, setShowUidGrantForm] = useState(false);
+
   const [newAdminUid, setNewAdminUid] = useState('');
   const [newAdminEmail, setNewAdminEmail] = useState('');
   const [newAdminName, setNewAdminName] = useState('');
   const [savingAdmin, setSavingAdmin] = useState(false);
   const [copiedUid, setCopiedUid] = useState(false);
+  const [copiedEmail, setCopiedEmail] = useState(false);
 
   useEffect(() => {
     setSchoolName(appSettings?.schoolName || 'Toán 10 · Kết Nối Tri Thức');
@@ -277,16 +294,19 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
       const role = await checkIsAdminUser(nextUser);
       setIsAdmin(role.isAdmin);
       setIsBootstrap(role.isBootstrap);
+      setRoleLabel(role.roleLabel);
+      setAdminDisplayName(role.displayName || '');
       setAuthLoading(false);
     });
     return () => unsub();
   }, []);
 
   useEffect(() => {
-    if (!isAdmin || !isBootstrap) {
+    if (!isAdmin) {
       setReports([]);
       setAnnouncements([]);
       setAdminAccounts([]);
+      setAdminInvites([]);
       setStudentPhones([]);
       return;
     }
@@ -300,13 +320,19 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
     const unsubPhones = subscribeStudentPhonesAdmin(setStudentPhones, (err) =>
       setStatusMsg({ type: 'err', text: `Không thể tải danh sách SĐT học sinh: ${err.message}` })
     );
-    const unsubAdmins = subscribeAdminAccounts(setAdminAccounts, () => {});
+    const unsubAdmins = isBootstrap
+      ? subscribeAdminAccounts(setAdminAccounts, () => {})
+      : () => {};
+    const unsubInvites = isBootstrap
+      ? subscribeAdminInvites(setAdminInvites, () => {})
+      : () => {};
 
     return () => {
       unsubReports();
       unsubAnn();
       unsubPhones();
       unsubAdmins();
+      unsubInvites();
     };
   }, [isAdmin, isBootstrap]);
 
@@ -435,6 +461,37 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
   const handleLogout = async () => {
     await signOutAdmin();
     setStatusMsg(null);
+    setAuthError(null);
+  };
+
+  const handleSwitchAccount = async () => {
+    setAuthError(null);
+    try {
+      await signOutAdmin();
+      await signInAdminWithGoogle();
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Không thể chuyển tài khoản Google.');
+    }
+  };
+
+  const handleRecheckRole = async () => {
+    if (!user) return;
+    setRecheckingRole(true);
+    setAuthError(null);
+    try {
+      const role = await checkIsAdminUser(user);
+      setIsAdmin(role.isAdmin);
+      setIsBootstrap(role.isBootstrap);
+      setRoleLabel(role.roleLabel);
+      setAdminDisplayName(role.displayName || '');
+      if (!role.isAdmin) {
+        setAuthError(
+          'Tài khoản này vẫn chưa được Quản trị viên chính kích hoạt quyền Bạn quản trị.'
+        );
+      }
+    } finally {
+      setRecheckingRole(false);
+    }
   };
 
   const handleExportCsv = () => {
@@ -632,6 +689,73 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
     }
   };
 
+  const handleCreateInvite = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user || !inviteEmail.trim()) return;
+    setSavingInvite(true);
+    setStatusMsg(null);
+    try {
+      await upsertAdminInvite(
+        {
+          email: inviteEmail,
+          displayName: inviteName || inviteEmail.split('@')[0],
+          note: inviteNote,
+          isActive: true,
+        },
+        user.uid
+      );
+      setStatusMsg({
+        type: 'ok',
+        text: `Đã tạo đăng nhập Bạn quản trị cho ${inviteEmail.trim().toLowerCase()}. Bạn của bạn chỉ cần bấm Đăng nhập bằng Google với đúng Gmail này.`,
+      });
+      setInviteEmail('');
+      setInviteName('');
+      setInviteNote('');
+    } catch (err) {
+      setStatusMsg({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Không thể tạo lời mời Bạn quản trị.',
+      });
+    } finally {
+      setSavingInvite(false);
+    }
+  };
+
+  const handleToggleInvite = async (inv: AdminInviteRecord) => {
+    setStatusMsg(null);
+    try {
+      const nextActive = !inv.isActive;
+      await toggleAdminInviteActive(inv, nextActive);
+      setStatusMsg({
+        type: 'ok',
+        text: nextActive
+          ? `Đã mở khóa quyền đăng nhập Bạn quản trị cho ${inv.email}.`
+          : `Đã tạm khóa quyền Bạn quản trị của ${inv.email}.`,
+      });
+    } catch (err) {
+      setStatusMsg({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Không thể đổi trạng thái Bạn quản trị.',
+      });
+    }
+  };
+
+  const handleDeleteInvite = async (inv: AdminInviteRecord) => {
+    setStatusMsg(null);
+    try {
+      await deleteAdminInvite(inv);
+      setStatusMsg({
+        type: 'ok',
+        text: `Đã gỡ quyền Bạn quản trị của ${inv.email}.`,
+      });
+    } catch (err) {
+      setStatusMsg({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Không thể gỡ quyền Bạn quản trị.',
+      });
+    }
+  };
+
   const handleDeleteAdmin = async (uid: string) => {
     setStatusMsg(null);
     try {
@@ -745,28 +869,12 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
     try {
       await deleteStudentPhone(rec);
       setConfirmDeletePhone(null);
-      if (lookupPhoneResult?.phone === rec.phone) {
-        setLookupPhoneResult(null);
-      }
       setStatusMsg({
         type: 'ok',
         text: `Đã xóa quyền truy cập của SĐT ${rec.phone} (${rec.studentName}) khỏi danh sách đăng nhập.`,
       });
     } catch (err) {
       setStatusMsg({ type: 'err', text: err instanceof Error ? err.message : 'Không thể xóa số điện thoại.' });
-    }
-  };
-
-  const handleLookupPhone = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setStatusMsg(null);
-    setLookupPhoneSearched(false);
-    try {
-      const found = await getStudentPhoneRecord(lookupPhoneInput);
-      setLookupPhoneResult(found);
-      setLookupPhoneSearched(true);
-    } catch (err) {
-      setStatusMsg({ type: 'err', text: err instanceof Error ? err.message : 'Không thể tra cứu SĐT.' });
     }
   };
 
@@ -807,9 +915,16 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
               <ShieldCheck className="w-5 h-5 text-sky-200" />
             </div>
             <div>
-              <h2 className="text-base font-bold">Bảng điều khiển Quản trị viên</h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-base font-bold">Bảng điều khiển Quản trị viên</h2>
+                {isAdmin && roleLabel && (
+                  <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-blue-700 border border-blue-500 text-sky-100">
+                    {roleLabel}
+                  </span>
+                )}
+              </div>
               <p className="text-xs text-blue-200">
-                Quản lý báo cáo học sinh, video 27 bài học, thông báo lớp và cấu hình hệ thống
+                Quản lý báo cáo học sinh, video 27 bài học, thông báo lớp và phân quyền Bạn quản trị
               </p>
             </div>
           </div>
@@ -817,7 +932,9 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
           <div className="flex items-center gap-3">
             {user && (
               <div className="hidden sm:flex items-center gap-2 text-xs bg-blue-900/60 px-3 py-1.5 rounded-lg border border-blue-700">
-                <span className="truncate max-w-[190px]">{user.email}</span>
+                <span className="truncate max-w-[200px]">
+                  {adminDisplayName ? `${adminDisplayName} · ${user.email}` : user.email}
+                </span>
                 <button
                   type="button"
                   onClick={handleLogout}
@@ -847,37 +964,99 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
               Đang kiểm tra quyền quản trị viên...
             </div>
           ) : !user ? (
-            <div className="bg-white border border-blue-100 rounded-2xl p-8 max-w-lg mx-auto text-center space-y-4 shadow-xs">
-              <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-700 flex items-center justify-center mx-auto">
-                <ShieldCheck className="w-6 h-6" />
-              </div>
-              <div className="space-y-1.5">
-                <h3 className="text-lg font-bold text-slate-900">Đăng nhập Quản trị viên</h3>
-                <p className="text-sm text-slate-600 leading-relaxed">
-                  Vui lòng đăng nhập bằng tài khoản Google quản trị (
-                  <span className="font-semibold text-blue-800">{BOOTSTRAP_ADMIN_EMAIL}</span>) để xem bảng điểm học sinh, cập nhật video bài giảng toàn lớp và quản lý thông báo.
+            <div className="bg-white border border-blue-100 rounded-2xl p-7 sm:p-8 max-w-xl mx-auto space-y-5 shadow-xs">
+              <div className="text-center space-y-2">
+                <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-700 flex items-center justify-center mx-auto">
+                  <ShieldCheck className="w-6 h-6" />
+                </div>
+                <h3 className="text-lg font-bold text-slate-900">
+                  Đăng nhập Quản trị viên & Bạn quản trị
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Chọn vai trò của bạn để đăng nhập an toàn qua Google
                 </p>
               </div>
+
+              {/* Role selector tabs */}
+              <div className="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-xl border border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => setLoginMode('co_admin')}
+                  className={`flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-colors ${
+                    loginMode === 'co_admin'
+                      ? 'bg-white text-blue-800 shadow-2xs border border-blue-200'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <Users className="w-3.5 h-3.5" />
+                  Bạn quản trị (Đồng quản trị)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLoginMode('primary')}
+                  className={`flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-colors ${
+                    loginMode === 'primary'
+                      ? 'bg-white text-blue-800 shadow-2xs border border-blue-200'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  Quản trị viên chính
+                </button>
+              </div>
+
+              {loginMode === 'co_admin' ? (
+                <div className="bg-blue-50/70 border border-blue-100 rounded-xl p-4 space-y-2 text-xs text-slate-700 leading-relaxed">
+                  <p className="font-bold text-blue-950 flex items-center gap-1.5">
+                    <UserCheck className="w-4 h-4 text-blue-700" />
+                    Dành cho Bạn quản trị / Giáo viên cộng tác
+                  </p>
+                  <p>
+                    Đăng nhập bằng tài khoản <strong>Gmail (Google)</strong> đã được Quản trị viên chính ({BOOTSTRAP_ADMIN_EMAIL}) cấp quyền. Hệ thống sẽ tự động kích hoạt quyền ngay ở lần đăng nhập đầu tiên.
+                  </p>
+                  <p className="text-[11px] text-blue-800">
+                    Bạn quản trị có quyền xem & xuất bảng điểm học sinh, quản lý danh sách SĐT đăng nhập, cập nhật video 27 bài học, đăng thông báo và chỉnh cấu hình chung.
+                  </p>
+                </div>
+              ) : (
+                <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2 text-xs text-slate-700 leading-relaxed">
+                  <p className="font-bold text-slate-900 flex items-center gap-1.5">
+                    <ShieldCheck className="w-4 h-4 text-blue-700" />
+                    Dành cho Quản trị viên chính
+                  </p>
+                  <p>
+                    Đăng nhập bằng tài khoản Google quản trị gốc (
+                    <span className="font-semibold text-blue-800">{BOOTSTRAP_ADMIN_EMAIL}</span>) để quản lý toàn bộ hệ thống và mời/gỡ quyền Bạn quản trị.
+                  </p>
+                </div>
+              )}
+
               {authError && (
                 <div className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-lg p-3">
                   {authError}
                 </div>
               )}
-              <button
-                type="button"
-                onClick={handleLogin}
-                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-blue-700 text-white text-sm font-semibold hover:bg-blue-800 transition-colors"
-              >
-                <LogIn className="w-4 h-4" />
-                Đăng nhập bằng Google
-              </button>
+
+              <div className="text-center">
+                <button
+                  type="button"
+                  onClick={handleLogin}
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-blue-700 text-white text-sm font-semibold hover:bg-blue-800 transition-colors"
+                >
+                  <LogIn className="w-4 h-4" />
+                  {loginMode === 'co_admin'
+                    ? 'Đăng nhập Bạn quản trị bằng Google'
+                    : 'Đăng nhập Quản trị viên chính bằng Google'}
+                </button>
+              </div>
+
               {supportsStandaloneExport() && (
                 <div className="pt-4 border-t border-slate-100 space-y-2 text-left">
                   <p className="text-xs font-semibold text-slate-800">
                     Xuất tệp HTML độc lập (mở trực tiếp trên Chrome/Edge)
                   </p>
                   <p className="text-[11px] text-slate-600 leading-relaxed">
-                    Tải toàn bộ giao diện, công thức KaTeX và 25 mô phỏng vào 1 tệp{' '}
+                    Tải toàn bộ giao diện, công thức KaTeX và 27 mô phỏng vào 1 tệp{' '}
                     <code className="bg-slate-100 px-1 rounded">index.html</code> duy nhất để gửi qua Zalo/Email. Lưu ý: tính năng AI (sinh đề, Socratic, chấm tự luận) cần máy chủ web để bảo mật API.
                   </p>
                   <a
@@ -892,24 +1071,91 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
               )}
             </div>
           ) : !isAdmin ? (
-            <div className="bg-white border border-rose-200 rounded-2xl p-8 max-w-lg mx-auto text-center space-y-4">
-              <ShieldAlert className="w-10 h-10 text-rose-600 mx-auto" />
-              <div className="space-y-1.5">
-                <h3 className="text-lg font-bold text-slate-900">Tài khoản chưa có quyền Quản trị viên</h3>
-                <p className="text-sm text-slate-600">
-                  Tài khoản hiện tại: <strong>{user.email}</strong> (UID:{' '}
-                  <code className="text-xs bg-slate-100 px-1.5 py-0.5 rounded">{user.uid}</code>).
-                  Hãy đăng nhập bằng tài khoản quản trị <strong>{BOOTSTRAP_ADMIN_EMAIL}</strong> hoặc nhờ quản trị viên cấp quyền cho UID của bạn.
+            <div className="bg-white border border-amber-200 rounded-2xl p-7 max-w-xl mx-auto space-y-4 shadow-xs">
+              <div className="text-center space-y-2">
+                <ShieldAlert className="w-10 h-10 text-amber-600 mx-auto" />
+                <h3 className="text-lg font-bold text-slate-900">
+                  Tài khoản chưa được kích hoạt quyền Bạn quản trị
+                </h3>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  Hãy gửi <strong>Gmail</strong> hoặc <strong>Firebase UID</strong> bên dưới cho Quản trị viên chính (
+                  <strong>{BOOTSTRAP_ADMIN_EMAIL}</strong>) để được thêm vào danh sách Bạn quản trị.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-100 text-slate-800 text-xs font-semibold hover:bg-slate-200"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-                Đăng xuất & chọn tài khoản khác
-              </button>
+
+              <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2.5 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <span className="text-slate-500 block text-[11px]">Email Google hiện tại:</span>
+                    <strong className="text-slate-900 break-all">{user.email}</strong>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard.writeText(user.email || '');
+                      setCopiedEmail(true);
+                      setTimeout(() => setCopiedEmail(false), 1800);
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-blue-700 font-semibold shrink-0 hover:bg-blue-50"
+                  >
+                    <Copy className="w-3 h-3" />
+                    {copiedEmail ? 'Đã chép' : 'Chép Email'}
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-200/80">
+                  <div className="min-w-0">
+                    <span className="text-slate-500 block text-[11px]">Firebase UID:</span>
+                    <code className="text-[11px] text-slate-800 break-all">{user.uid}</code>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard.writeText(user.uid);
+                      setCopiedUid(true);
+                      setTimeout(() => setCopiedUid(false), 1800);
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-blue-700 font-semibold shrink-0 hover:bg-blue-50"
+                  >
+                    <Copy className="w-3 h-3" />
+                    {copiedUid ? 'Đã chép' : 'Chép UID'}
+                  </button>
+                </div>
+              </div>
+
+              {authError && (
+                <div className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-lg p-3">
+                  {authError}
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+                <button
+                  type="button"
+                  disabled={recheckingRole}
+                  onClick={handleRecheckRole}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-700 text-white text-xs font-semibold hover:bg-blue-800 disabled:opacity-60"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${recheckingRole ? 'animate-spin' : ''}`} />
+                  {recheckingRole ? 'Đang kiểm tra...' : 'Kiểm tra lại quyền'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSwitchAccount}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-50 text-blue-800 border border-blue-200 text-xs font-semibold hover:bg-blue-100"
+                >
+                  <LogIn className="w-3.5 h-3.5" />
+                  Đổi tài khoản Google khác
+                </button>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-semibold hover:bg-slate-200"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  Đăng xuất
+                </button>
+              </div>
             </div>
           ) : (
             <>
@@ -920,14 +1166,18 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                     ['reports', 'Bảng điểm & Thống kê', <BarChart3 className="w-4 h-4" />],
                     [
                       'phones',
-                      isBootstrap && phoneStats.total > 0
+                      phoneStats.total > 0
                         ? `Danh sách HS (SĐT: ${phoneStats.total})`
                         : 'Danh sách HS (SĐT)',
                       <Phone className="w-4 h-4" />,
                     ],
                     ['videos', 'Video & Ghi chú 27 bài', <Video className="w-4 h-4" />],
                     ['announcements', 'Thông báo lớp học', <Bell className="w-4 h-4" />],
-                    ['settings', 'Cài đặt & Phân quyền', <Settings className="w-4 h-4" />],
+                    [
+                      'settings',
+                      isBootstrap ? 'Cài đặt & Bạn quản trị' : 'Cài đặt & Tài khoản',
+                      <Settings className="w-4 h-4" />,
+                    ],
                   ] as Array<[AdminTab, string, React.ReactNode]>
                 ).map(([tabKey, label, icon]) => (
                   <button
@@ -1033,14 +1283,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                     </button>
                   </div>
 
-                  {!isBootstrap ? (
-                    <div className="bg-blue-50 border border-blue-200 rounded-xl p-6 text-xs text-blue-900 space-y-1">
-                      <p className="font-bold">Quyền xem danh sách bảng điểm toàn khối</p>
-                      <p>
-                        Bạn đang đăng nhập với vai trò đồng quản trị viên. Danh sách chi tiết toàn bộ bảng điểm học sinh được phân quyền xem cho quản trị viên chính ({BOOTSTRAP_ADMIN_EMAIL}). Bạn có thể quản lý video 27 bài học, tạo thông báo mới và chỉnh cấu hình chung ở các mục bên cạnh.
-                      </p>
-                    </div>
-                  ) : filteredReports.length === 0 ? (
+                  {filteredReports.length === 0 ? (
                     <div className="bg-white border border-blue-100 rounded-xl p-8 text-center text-xs text-slate-500">
                       Chưa có bài nộp nào được lưu trong hệ thống. Khi học sinh nộp bài ở Tab Luyện tập, kết quả sẽ tự động đồng bộ về đây.
                     </div>
@@ -1304,53 +1547,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                   </div>
 
                   {/* Summary & Phone List */}
-                  {!isBootstrap ? (
-                    <div className="bg-white border border-blue-100 rounded-xl p-4 space-y-3">
-                      <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 text-xs text-blue-900">
-                        Bạn đang đăng nhập với quyền đồng quản trị. Bạn có thể thêm/cập nhật ở trên hoặc tra cứu trực tiếp theo số điện thoại bên dưới để kiểm tra và xóa quyền truy cập của học sinh (danh sách toàn bộ khối hiển thị cho quản trị viên chính {BOOTSTRAP_ADMIN_EMAIL}).
-                      </div>
-                      <form onSubmit={handleLookupPhone} className="flex flex-wrap items-center gap-2">
-                        <input
-                          type="tel"
-                          required
-                          value={lookupPhoneInput}
-                          onChange={(e) => setLookupPhoneInput(e.target.value)}
-                          placeholder="Nhập SĐT học sinh cần kiểm tra hoặc xóa quyền..."
-                          className="flex-1 min-w-[220px] rounded-lg border border-slate-300 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-blue-600"
-                        />
-                        <button
-                          type="submit"
-                          className="px-3.5 py-2 rounded-lg bg-blue-700 text-white text-xs font-semibold hover:bg-blue-800"
-                        >
-                          Tra cứu SĐT
-                        </button>
-                      </form>
-                      {lookupPhoneSearched && !lookupPhoneResult && (
-                        <p className="text-xs text-slate-500">Không tìm thấy số điện thoại này trong danh sách được cấp quyền.</p>
-                      )}
-                      {lookupPhoneResult && (
-                        <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-50 border border-slate-200 rounded-lg p-3 text-xs">
-                          <div>
-                            <div className="font-bold text-slate-900">
-                              {lookupPhoneResult.phone} · {lookupPhoneResult.studentName} ({lookupPhoneResult.className || 'Chưa rõ lớp'})
-                            </div>
-                            <div className="text-slate-600">
-                              Trạng thái: {lookupPhoneResult.isActive ? 'Đang hoạt động' : 'Tạm khóa'}
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => handleDeletePhone(lookupPhoneResult)}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-rose-600 text-white font-semibold hover:bg-rose-700"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                            Xóa quyền truy cập
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="space-y-3">
+                  <div className="space-y-3">
                       <div className="grid grid-cols-3 gap-3">
                         <div className="bg-white border border-blue-100 rounded-xl p-3.5">
                           <div className="text-xs text-slate-500">Tổng số SĐT</div>
@@ -1518,7 +1715,6 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                         </div>
                       )}
                     </div>
-                  )}
                 </div>
               )}
 
@@ -1783,12 +1979,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                   </form>
 
                   <div className="lg:col-span-7 space-y-3">
-                    {!isBootstrap && (
-                      <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 text-xs text-blue-900">
-                        Bạn có thể tạo và đăng thông báo mới ở biểu mẫu bên trái. Danh sách toàn bộ thông báo nháp/đã ẩn chỉ hiển thị cho quản trị viên chính ({BOOTSTRAP_ADMIN_EMAIL}).
-                      </div>
-                    )}
-                    {isBootstrap && announcements.length === 0 ? (
+                    {announcements.length === 0 ? (
                       <div className="bg-white border border-blue-100 rounded-xl p-8 text-center text-xs text-slate-500">
                         Chưa có thông báo nào. Tạo thông báo ở khung bên trái để gửi tới học sinh.
                       </div>
@@ -1934,8 +2125,16 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                   </form>
 
                   <div className="bg-white border border-blue-100 rounded-xl p-5 space-y-4">
-                    <div className="space-y-1">
-                      <h4 className="text-sm font-bold text-slate-900">Phân quyền Quản trị viên</h4>
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <h4 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                          <Users className="w-4 h-4 text-blue-700" />
+                          {isBootstrap ? 'Tạo đăng nhập cho Bạn quản trị' : 'Thông tin tài khoản Bạn quản trị'}
+                        </h4>
+                        <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-blue-50 text-blue-800 border border-blue-200">
+                          {roleLabel || 'Quản trị viên'}
+                        </span>
+                      </div>
                       <p className="text-xs text-slate-600">
                         Quản trị viên chính: <strong>{BOOTSTRAP_ADMIN_EMAIL}</strong>
                       </p>
@@ -1956,72 +2155,207 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                       </div>
                     </div>
 
-                    <form onSubmit={handleAddAdmin} className="space-y-2.5 pt-2 border-t border-slate-100">
-                      <p className="text-xs font-semibold text-slate-800 flex items-center gap-1.5">
-                        <UserPlus className="w-3.5 h-3.5 text-blue-700" />
-                        Cấp quyền cho giáo viên / quản trị viên phụ
-                      </p>
-                      <input
-                        type="text"
-                        required
-                        value={newAdminUid}
-                        onChange={(e) => setNewAdminUid(e.target.value)}
-                        placeholder="Firebase UID của giáo viên"
-                        className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-blue-600"
-                      />
-                      <div className="grid grid-cols-2 gap-2">
-                        <input
-                          type="email"
-                          required
-                          value={newAdminEmail}
-                          onChange={(e) => setNewAdminEmail(e.target.value)}
-                          placeholder="Email giáo viên"
-                          className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-blue-600"
-                        />
-                        <input
-                          type="text"
-                          value={newAdminName}
-                          onChange={(e) => setNewAdminName(e.target.value)}
-                          placeholder="Họ tên hiển thị"
-                          className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-blue-600"
-                        />
+                    {!isBootstrap ? (
+                      <div className="bg-blue-50/70 border border-blue-100 rounded-xl p-4 space-y-1.5 text-xs text-blue-950">
+                        <div className="font-bold flex items-center gap-1.5">
+                          <UserCheck className="w-4 h-4 text-blue-700" />
+                          Quyền Bạn quản trị đang hoạt động
+                        </div>
+                        <p className="text-slate-700 leading-relaxed">
+                          Tài khoản <strong>{user.email}</strong> đã được cấp quyền đồng quản trị. Bạn có thể quản lý bảng điểm học sinh, danh sách SĐT đăng nhập, video 27 bài học, thông báo lớp và cài đặt chung. Việc thêm hoặc gỡ tài khoản Bạn quản trị khác do Quản trị viên chính thực hiện.
+                        </p>
                       </div>
-                      <button
-                        type="submit"
-                        disabled={savingAdmin}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-blue-50 text-blue-700 border border-blue-200 text-xs font-semibold hover:bg-blue-100"
-                      >
-                        <UserPlus className="w-3.5 h-3.5" />
-                        {savingAdmin ? 'Đang thêm...' : 'Thêm quản trị viên'}
-                      </button>
-                    </form>
-
-                    {adminAccounts.length > 0 && (
-                      <div className="space-y-2 pt-2 border-t border-slate-100">
-                        <p className="text-xs font-semibold text-slate-700">Danh sách đồng quản trị:</p>
-                        {adminAccounts.map((acc) => (
-                          <div
-                            key={acc.uid}
-                            className="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs"
-                          >
-                            <div className="min-w-0">
-                              <div className="font-semibold text-slate-900 truncate">
-                                {acc.displayName} ({acc.email})
-                              </div>
-                              <div className="text-[11px] text-slate-500 truncate">UID: {acc.uid}</div>
-                            </div>
-                            {acc.uid !== user.uid && (
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteAdmin(acc.uid)}
-                                className="text-rose-600 hover:underline shrink-0"
-                              >
-                                Gỡ quyền
-                              </button>
-                            )}
+                    ) : (
+                      <>
+                        {/* Invite Co-Admin by Gmail (Zero friction) */}
+                        <form onSubmit={handleCreateInvite} className="space-y-2.5 pt-3 border-t border-slate-100">
+                          <div className="space-y-0.5">
+                            <p className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                              <Mail className="w-3.5 h-3.5 text-blue-700" />
+                              Mời Bạn quản trị bằng Gmail (khuyên dùng)
+                            </p>
+                            <p className="text-[11px] text-slate-500">
+                              Chỉ cần nhập Gmail của bạn quản trị. Khi bạn đó bấm <strong>Đăng nhập bằng Google</strong>, quyền sẽ tự động kích hoạt ngay.
+                            </p>
                           </div>
-                        ))}
-                      </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            <input
+                              type="email"
+                              required
+                              value={inviteEmail}
+                              onChange={(e) => setInviteEmail(e.target.value)}
+                              placeholder="Gmail bạn quản trị (vd: colan@gmail.com)"
+                              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-blue-600"
+                            />
+                            <input
+                              type="text"
+                              value={inviteName}
+                              onChange={(e) => setInviteName(e.target.value)}
+                              placeholder="Tên hiển thị (vd: Cô Lan - Tổ Toán)"
+                              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-blue-600"
+                            />
+                          </div>
+                          <input
+                            type="text"
+                            value={inviteNote}
+                            onChange={(e) => setInviteNote(e.target.value)}
+                            placeholder="Ghi chú vai trò (tùy chọn, vd: Phụ trách lớp 10A2)"
+                            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-blue-600"
+                          />
+                          <button
+                            type="submit"
+                            disabled={savingInvite}
+                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-blue-700 text-white text-xs font-semibold hover:bg-blue-800 disabled:opacity-50"
+                          >
+                            <UserPlus className="w-3.5 h-3.5" />
+                            {savingInvite ? 'Đang tạo...' : 'Tạo đăng nhập Bạn quản trị'}
+                          </button>
+                        </form>
+
+                        {/* List of Gmail invites */}
+                        {adminInvites.length > 0 && (
+                          <div className="space-y-2 pt-3 border-t border-slate-100">
+                            <p className="text-xs font-bold text-slate-800">
+                              Danh sách Bạn quản trị đã tạo ({adminInvites.length}):
+                            </p>
+                            <div className="space-y-2">
+                              {adminInvites.map((inv) => (
+                                <div
+                                  key={inv.emailHash}
+                                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2.5 text-xs"
+                                >
+                                  <div className="min-w-0 space-y-0.5">
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <span className="font-bold text-slate-900">{inv.displayName}</span>
+                                      <span
+                                        className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${
+                                          !inv.isActive
+                                            ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                                            : inv.activatedUid
+                                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                            : 'bg-amber-50 text-amber-700 border border-amber-200'
+                                        }`}
+                                      >
+                                        {!inv.isActive
+                                          ? 'Đang tạm khóa'
+                                          : inv.activatedUid
+                                          ? 'Đã kích hoạt'
+                                          : 'Chờ đăng nhập lần đầu'}
+                                      </span>
+                                    </div>
+                                    <div className="text-[11px] text-slate-600 truncate">{inv.email}</div>
+                                    {inv.note && (
+                                      <div className="text-[11px] text-slate-500">{inv.note}</div>
+                                    )}
+                                  </div>
+                                  <div className="flex items-center gap-2 shrink-0">
+                                    <button
+                                      type="button"
+                                      onClick={() => handleToggleInvite(inv)}
+                                      className="px-2.5 py-1 rounded bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 font-medium"
+                                    >
+                                      {inv.isActive ? 'Tạm khóa' : 'Mở khóa'}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleDeleteInvite(inv)}
+                                      className="px-2.5 py-1 rounded bg-rose-50 text-rose-700 hover:bg-rose-100 font-medium"
+                                    >
+                                      Gỡ quyền
+                                    </button>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Legacy / Direct UID grant collapsible */}
+                        <div className="pt-3 border-t border-slate-100 space-y-2.5">
+                          <button
+                            type="button"
+                            onClick={() => setShowUidGrantForm((v) => !v)}
+                            className="text-xs font-semibold text-blue-700 hover:underline flex items-center gap-1"
+                          >
+                            <UserPlus className="w-3.5 h-3.5" />
+                            {showUidGrantForm
+                              ? 'Ẩn mục cấp quyền thủ công bằng UID'
+                              : 'Hoặc cấp quyền nhanh bằng Firebase UID'}
+                          </button>
+
+                          {showUidGrantForm && (
+                            <form onSubmit={handleAddAdmin} className="space-y-2.5 bg-slate-50 border border-slate-200 rounded-lg p-3">
+                              <input
+                                type="text"
+                                required
+                                value={newAdminUid}
+                                onChange={(e) => setNewAdminUid(e.target.value)}
+                                placeholder="Firebase UID của Bạn quản trị"
+                                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-blue-600"
+                              />
+                              <div className="grid grid-cols-2 gap-2">
+                                <input
+                                  type="email"
+                                  required
+                                  value={newAdminEmail}
+                                  onChange={(e) => setNewAdminEmail(e.target.value)}
+                                  placeholder="Gmail"
+                                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-blue-600"
+                                />
+                                <input
+                                  type="text"
+                                  value={newAdminName}
+                                  onChange={(e) => setNewAdminName(e.target.value)}
+                                  placeholder="Họ tên hiển thị"
+                                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-blue-600"
+                                />
+                              </div>
+                              <button
+                                type="submit"
+                                disabled={savingAdmin}
+                                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-blue-50 text-blue-700 border border-blue-200 text-xs font-semibold hover:bg-blue-100"
+                              >
+                                <UserPlus className="w-3.5 h-3.5" />
+                                {savingAdmin ? 'Đang thêm...' : 'Thêm theo UID'}
+                              </button>
+                            </form>
+                          )}
+
+                          {adminAccounts.filter((acc) => !acc.inviteId).length > 0 && (
+                            <div className="space-y-2">
+                              <p className="text-xs font-semibold text-slate-700">
+                                Đồng quản trị thêm trực tiếp qua UID:
+                              </p>
+                              {adminAccounts
+                                .filter((acc) => !acc.inviteId)
+                                .map((acc) => (
+                                  <div
+                                    key={acc.uid}
+                                    className="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs"
+                                  >
+                                    <div className="min-w-0">
+                                      <div className="font-semibold text-slate-900 truncate">
+                                        {acc.displayName} ({acc.email})
+                                      </div>
+                                      <div className="text-[11px] text-slate-500 truncate">
+                                        UID: {acc.uid}
+                                      </div>
+                                    </div>
+                                    {acc.uid !== user.uid && (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleDeleteAdmin(acc.uid)}
+                                        className="text-rose-600 hover:underline shrink-0"
+                                      >
+                                        Gỡ quyền
+                                      </button>
+                                    )}
+                                  </div>
+                                ))}
+                            </div>
+                          )}
+                        </div>
+                      </>
                     )}
                   </div>
                 </div>

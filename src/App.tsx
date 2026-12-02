@@ -5,6 +5,7 @@ import {
   Video,
   BookOpen,
   Sliders,
+  Calculator,
   ClipboardCheck,
   Flame,
   Trophy,
@@ -14,6 +15,7 @@ import {
   TrendingUp,
   ShieldCheck,
   Bell,
+  Search,
 } from 'lucide-react';
 import { CURRICULUM, findTopicById } from './data/curriculum';
 import {
@@ -55,6 +57,9 @@ const VideoLectureTab = lazy(() =>
 const MathSimulation = lazy(() =>
   import('./components/MathSimulation').then((m) => ({ default: m.MathSimulation }))
 );
+const CalculatorGuideTab = lazy(() =>
+  import('./components/CalculatorGuideTab').then((m) => ({ default: m.CalculatorGuideTab }))
+);
 const ExamPracticeTab = lazy(() =>
   import('./components/ExamPracticeTab').then((m) => ({ default: m.ExamPracticeTab }))
 );
@@ -73,7 +78,7 @@ import {
   subscribeStudentPhoneIndex,
 } from './services/firestoreService';
 
-type ActiveTab = 'video' | 'knowledge' | 'simulation' | 'exam';
+type ActiveTab = 'video' | 'knowledge' | 'simulation' | 'calculator' | 'exam';
 
 const STORAGE_KEY = 'toan_10_kntt_profile_v1';
 
@@ -98,6 +103,7 @@ export default function App() {
   const [editingProfile, setEditingProfile] = useState(false);
 
   const [selectedChapterFilter, setSelectedChapterFilter] = useState<string>('all');
+  const [lessonSearchQuery, setLessonSearchQuery] = useState<string>('');
   const [selectedTopicId, setSelectedTopicId] = useState<string>('10-b1-1');
   const [expandedChapters, setExpandedChapters] = useState<Record<string, boolean>>({
     '10-c1': true,
@@ -115,6 +121,7 @@ export default function App() {
   const [masteryModalOpen, setMasteryModalOpen] = useState(false);
   const [adminModalOpen, setAdminModalOpen] = useState(false);
   const [simRewardedTopics, setSimRewardedTopics] = useState<Record<string, boolean>>({});
+  const [calcRewardedTopics, setCalcRewardedTopics] = useState<Record<string, boolean>>({});
   const [lessonConfigs, setLessonConfigs] = useState<Record<string, LessonConfigRecord>>({});
   const [announcements, setAnnouncements] = useState<AnnouncementRecord[]>([]);
   const [appSettings, setAppSettings] = useState<AppSettingsRecord | null>(null);
@@ -198,6 +205,7 @@ export default function App() {
       lastActiveDate: today,
       masteryByTopic: {},
       videoUrlsByTopic: {},
+      calculatorVideoUrlsByTopic: {},
     });
     setEditingProfile(false);
   };
@@ -262,6 +270,19 @@ export default function App() {
     });
   };
 
+  const handleSaveCalculatorUrl = (topicId: string, url: string) => {
+    setStudent((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        calculatorVideoUrlsByTopic: {
+          ...(prev.calculatorVideoUrlsByTopic || {}),
+          [topicId]: url,
+        },
+      };
+    });
+  };
+
   const grade10 = CURRICULUM[0];
 
   const handleSelectTopic = (topicId: string) => {
@@ -316,11 +337,28 @@ export default function App() {
   const rank = getRankInfo(student.xp);
   const currentMastery = student.masteryByTopic[activeData.topic.id];
   const currentMasteryPct = currentMastery ? Math.round(currentMastery.bestScore * 10) : 0;
+  const totalTopicsCount = grade10.chapters.reduce((sum, c) => sum + c.lessons.length, 0);
+  const practicedTopicsCount = Object.keys(student.masteryByTopic).length;
 
-  const visibleChapters =
+  const normalizedSearch = lessonSearchQuery.trim().toLowerCase();
+  const visibleChapters = (
     selectedChapterFilter === 'all'
       ? grade10.chapters
-      : grade10.chapters.filter((c) => c.id === selectedChapterFilter);
+      : grade10.chapters.filter((c) => c.id === selectedChapterFilter)
+  )
+    .map((chap) => {
+      if (!normalizedSearch) return chap;
+      const filteredLessons = chap.lessons.filter((l) => {
+        const tp = l.topics[0];
+        return (
+          l.title.toLowerCase().includes(normalizedSearch) ||
+          chap.title.toLowerCase().includes(normalizedSearch) ||
+          (tp?.title || '').toLowerCase().includes(normalizedSearch)
+        );
+      });
+      return { ...chap, lessons: filteredLessons };
+    })
+    .filter((chap) => chap.lessons.length > 0);
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
@@ -342,8 +380,8 @@ export default function App() {
             </span>
           </div>
 
-          {/* Zone 2: 4 single-line nav links */}
-          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600">
+          {/* Zone 2: 5 single-line nav links */}
+          <nav className="hidden md:flex items-center gap-5 text-sm font-medium text-slate-600">
             <button
               type="button"
               onClick={() => setActiveTab('video')}
@@ -375,7 +413,18 @@ export default function App() {
                   : 'border-transparent hover:text-blue-700'
               }`}
             >
-              Mô phỏng hình học & Đồ thị
+              Mô phỏng
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('calculator')}
+              className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors ${
+                activeTab === 'calculator'
+                  ? 'text-blue-700 border-blue-700 font-semibold'
+                  : 'border-transparent hover:text-blue-700'
+              }`}
+            >
+              Máy tính cầm tay
             </button>
             <button
               type="button"
@@ -386,7 +435,7 @@ export default function App() {
                   : 'border-transparent hover:text-blue-700'
               }`}
             >
-              Luyện đề 21 câu
+              Luyện tập (21 câu)
             </button>
           </nav>
 
@@ -395,6 +444,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setAdminModalOpen(true)}
+              title="Đăng nhập Quản trị viên hoặc Bạn quản trị"
               className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-blue-800 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100 transition-colors whitespace-nowrap shrink-0"
             >
               <ShieldCheck className="w-3.5 h-3.5 text-blue-700" />
@@ -413,7 +463,7 @@ export default function App() {
       </header>
 
       {/* Workspace Gamification & Student Strip */}
-      <div className="bg-blue-900 text-white border-b border-blue-800">
+      <div className="bg-gradient-to-r from-blue-950 via-blue-900 to-sky-900 text-white border-b border-blue-800/80">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-4 text-xs">
           <div className="flex flex-wrap items-center gap-3">
             <span className="inline-flex items-center gap-1.5 font-semibold text-white">
@@ -428,6 +478,10 @@ export default function App() {
                 <span className="text-blue-100 font-mono-num">{student.phone}</span>
               </>
             )}
+            <span className="text-blue-300 hidden sm:inline" aria-hidden="true">·</span>
+            <span className="text-sky-200 hidden sm:inline font-mono-num">
+              Đã luyện {practicedTopicsCount}/{totalTopicsCount} bài
+            </span>
             <button
               type="button"
               onClick={() => setEditingProfile(true)}
@@ -444,10 +498,17 @@ export default function App() {
                 Chuỗi học: <strong className="font-mono-num">{student.streak} ngày</strong>
               </span>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2.5">
               <Trophy className="w-4 h-4 text-sky-300" />
               <span className="font-semibold text-sky-100">{rank.title}</span>
-              <span className="text-blue-300" aria-hidden="true">·</span>
+              <div className="hidden sm:flex items-center gap-1.5">
+                <div className="w-20 h-1.5 bg-blue-950/80 rounded-full overflow-hidden border border-blue-700/70">
+                  <div
+                    className="h-full bg-sky-300 transition-all duration-300"
+                    style={{ width: `${rank.progressPercent}%` }}
+                  />
+                </div>
+              </div>
               <span className="font-mono-num font-bold text-white">{student.xp} XP</span>
             </div>
           </div>
@@ -473,13 +534,25 @@ export default function App() {
               </button>
             </div>
 
-            <div className="bg-blue-50/70 border border-blue-100 rounded-xl p-3 space-y-1">
-              <div className="text-xs font-bold text-blue-900">
+            <div className="bg-gradient-to-br from-blue-50 to-sky-50/70 border border-blue-100 rounded-xl p-3.5 space-y-1">
+              <div className="text-xs font-extrabold text-blue-950 font-display">
                 Toán Lớp 10 · 9 Chương · 27 Bài học
               </div>
-              <div className="text-[11px] text-blue-700">
+              <div className="text-[11px] text-blue-700 font-medium">
                 SGK Kết nối tri thức với cuộc sống
               </div>
+            </div>
+
+            {/* Quick Search */}
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="search"
+                value={lessonSearchQuery}
+                onChange={(e) => setLessonSearchQuery(e.target.value)}
+                placeholder="Tìm bài học (VD: Parabol, Vectơ...)"
+                className="w-full rounded-lg border border-slate-300 bg-white pl-8 pr-3 py-2 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600"
+              />
             </div>
 
             {/* Chapter Quick Filter */}
@@ -510,33 +583,41 @@ export default function App() {
 
             {/* Separated Chapters -> Individual Lessons */}
             <div className="space-y-2.5">
-              {visibleChapters.map((chap) => {
-                const isOpen = expandedChapters[chap.id] ?? false;
-                const [chapCode, ...chapNameParts] = chap.title.split(':');
-                const chapName = chapNameParts.join(':').trim();
+              {visibleChapters.length === 0 ? (
+                <div className="border border-slate-200 rounded-xl p-4 text-center text-xs text-slate-500">
+                  Không tìm thấy bài học phù hợp.
+                </div>
+              ) : (
+                visibleChapters.map((chap) => {
+                  const isOpen = Boolean(normalizedSearch) || (expandedChapters[chap.id] ?? false);
+                  const [chapCode, ...chapNameParts] = chap.title.split(':');
+                  const chapName = chapNameParts.join(':').trim();
+                  const doneCount = chap.lessons.filter(
+                    (l) => l.topics[0] && student.masteryByTopic[l.topics[0].id]
+                  ).length;
 
-                return (
-                  <div
-                    key={chap.id}
-                    className="border border-blue-100 rounded-xl overflow-hidden bg-white"
-                  >
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setExpandedChapters((p) => ({ ...p, [chap.id]: !isOpen }))
-                      }
-                      className={`w-full px-3 py-2.5 flex items-start justify-between gap-2 text-left transition-colors ${
-                        isOpen ? 'bg-blue-50/80' : 'bg-slate-50 hover:bg-blue-50/50'
-                      }`}
+                  return (
+                    <div
+                      key={chap.id}
+                      className="border border-blue-100 rounded-xl overflow-hidden bg-white"
                     >
-                      <div className="space-y-0.5 min-w-0">
-                        <div className="text-[11px] font-bold text-blue-700">
-                          {chapCode} · {chap.lessons.length} bài
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedChapters((p) => ({ ...p, [chap.id]: !isOpen }))
+                        }
+                        className={`w-full px-3 py-2.5 flex items-start justify-between gap-2 text-left transition-colors ${
+                          isOpen ? 'bg-blue-50/80' : 'bg-slate-50 hover:bg-blue-50/50'
+                        }`}
+                      >
+                        <div className="space-y-0.5 min-w-0">
+                          <div className="text-[11px] font-bold text-blue-700 font-mono-num">
+                            {chapCode} · {doneCount}/{chap.lessons.length} bài
+                          </div>
+                          <div className="text-xs font-bold text-slate-800 leading-snug">
+                            {chapName}
+                          </div>
                         </div>
-                        <div className="text-xs font-bold text-slate-800 leading-snug">
-                          {chapName}
-                        </div>
-                      </div>
                       {isOpen ? (
                         <ChevronDown className="w-4 h-4 text-blue-700 shrink-0 mt-0.5" />
                       ) : (
@@ -594,9 +675,10 @@ export default function App() {
                         })}
                       </div>
                     )}
-                  </div>
-                );
-              })}
+                    </div>
+                  );
+                })
+              )}
             </div>
           </div>
         </aside>
@@ -660,9 +742,9 @@ export default function App() {
           )}
 
           {/* Topic Header & Mastery Progress */}
-          <div className="bg-white border border-blue-100 rounded-xl p-5 sm:p-6 shadow-xs space-y-4">
+          <div className="bg-gradient-to-br from-white via-white to-blue-50/50 border border-blue-100 rounded-2xl p-5 sm:p-6 shadow-xs space-y-5">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-              <div className="space-y-1.5">
+              <div className="space-y-2 min-w-0">
                 <div className="flex flex-wrap items-center gap-2 text-xs text-blue-700 font-semibold">
                   <span>Toán 10</span>
                   <span aria-hidden="true">·</span>
@@ -671,22 +753,22 @@ export default function App() {
                   <span className="text-slate-600 font-semibold">{activeData.lessonTitle}</span>
                 </div>
                 <h1
-                  className="text-xl sm:text-2xl font-extrabold text-slate-900"
+                  className="text-xl sm:text-[26px] font-extrabold text-slate-900 leading-snug tracking-tight"
                   style={{ textWrap: 'balance' }}
                 >
                   <MathRenderer content={activeData.topic.title} />
                 </h1>
-                <div className="text-sm text-slate-600 max-w-3xl">
+                <div className="text-sm sm:text-[15px] text-slate-600 max-w-3xl leading-relaxed">
                   <MathRenderer content={activeData.topic.summary} />
                 </div>
               </div>
 
-              <div className="lg:w-64 bg-blue-50/70 border border-blue-100 rounded-xl p-3.5 space-y-1.5 shrink-0">
+              <div className="lg:w-64 bg-white border border-blue-100 rounded-xl p-4 space-y-2 shrink-0 shadow-2xs">
                 <div className="flex items-center justify-between text-xs font-semibold text-slate-700">
                   <span>Độ thành thạo bài học</span>
-                  <span className="font-mono-num text-blue-700">{currentMasteryPct}%</span>
+                  <span className="font-mono-num font-bold text-blue-700">{currentMasteryPct}%</span>
                 </div>
-                <div className="h-2 bg-white rounded-full overflow-hidden border border-blue-200">
+                <div className="h-2 bg-slate-100 rounded-full overflow-hidden border border-blue-100">
                   <div
                     className={`h-full transition-all duration-300 ${
                       currentMasteryPct === 100 ? 'bg-emerald-500' : 'bg-blue-600'
@@ -697,13 +779,13 @@ export default function App() {
                 <div className="text-[11px] text-slate-500">
                   {currentMastery?.unlockedNewExam
                     ? 'Đã đạt 10/10 · Mở khóa đổi đề mới'
-                    : 'Đạt 10/10 ở Tab Luyện tập để thành thạo'}
+                    : 'Đạt 10/10 ở Phần 5 (Luyện tập) để thành thạo'}
                 </div>
               </div>
             </div>
 
-            {/* 4 Clear Topic Tabs */}
-            <div className="flex flex-wrap items-center gap-1.5 p-1 bg-slate-100 rounded-xl w-full sm:w-fit">
+            {/* 5 Clear Topic Tabs */}
+            <div className="flex flex-wrap items-center gap-1.5 p-1.5 bg-slate-100/90 border border-slate-200/80 rounded-xl w-full xl:w-fit">
               <TabButton
                 active={activeTab === 'video'}
                 onClick={() => setActiveTab('video')}
@@ -723,10 +805,16 @@ export default function App() {
                 label="3. Mô phỏng hình học & Đồ thị"
               />
               <TabButton
+                active={activeTab === 'calculator'}
+                onClick={() => setActiveTab('calculator')}
+                icon={<Calculator className="w-4 h-4" />}
+                label="4. Sử dụng máy tính cầm tay"
+              />
+              <TabButton
                 active={activeTab === 'exam'}
                 onClick={() => setActiveTab('exam')}
                 icon={<ClipboardCheck className="w-4 h-4" />}
-                label="4. Luyện tập (21 câu · 10đ)"
+                label="5. Luyện tập (21 câu · 10đ)"
               />
             </div>
           </div>
@@ -762,6 +850,20 @@ export default function App() {
                   onInteract={() => {
                     if (!simRewardedTopics[activeData.topic.id]) {
                       setSimRewardedTopics((p) => ({ ...p, [activeData.topic.id]: true }));
+                      handleAddXp(15);
+                    }
+                  }}
+                />
+              )}
+
+              {activeTab === 'calculator' && (
+                <CalculatorGuideTab
+                  topic={activeData.topic}
+                  savedUrl={(student.calculatorVideoUrlsByTopic || {})[activeData.topic.id] || ''}
+                  onSaveUrl={handleSaveCalculatorUrl}
+                  onPracticeSuccess={(topicId) => {
+                    if (!calcRewardedTopics[topicId]) {
+                      setCalcRewardedTopics((p) => ({ ...p, [topicId]: true }));
                       handleAddXp(15);
                     }
                   }}

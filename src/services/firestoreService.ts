@@ -13,9 +13,16 @@ import {
   where,
   writeBatch,
 } from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from '../firebase';
+import {
+  db,
+  handleFirestoreError,
+  hashAdminEmail,
+  normalizeAdminEmail,
+  OperationType,
+} from '../firebase';
 import {
   AdminAccountRecord,
+  AdminInviteRecord,
   AnnouncementRecord,
   AppSettingsRecord,
   ExamReportRecord,
@@ -311,7 +318,43 @@ export function subscribeAdminAccounts(
           email: String(data.email || ''),
           displayName: String(data.displayName || ''),
           addedBy: String(data.addedBy || ''),
+          role: data.role === 'admin' ? 'admin' : 'co_admin',
+          inviteId: data.inviteId ? String(data.inviteId) : undefined,
+          note: data.note ? String(data.note) : undefined,
           createdAt: toIso(data.createdAt),
+        });
+      });
+      onData(items);
+    },
+    (error) => {
+      if (onError) onError(error);
+      else handleFirestoreError(error, OperationType.LIST, path);
+    }
+  );
+}
+
+export function subscribeAdminInvites(
+  onData: (list: AdminInviteRecord[]) => void,
+  onError?: (err: Error) => void
+): () => void {
+  const path = 'admin_invites';
+  const q = query(collection(db, path), orderBy('updatedAt', 'desc'));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items: AdminInviteRecord[] = [];
+      snap.forEach((d) => {
+        const data = d.data();
+        items.push({
+          emailHash: String(data.emailHash || d.id),
+          email: String(data.email || ''),
+          displayName: String(data.displayName || ''),
+          note: String(data.note || ''),
+          isActive: Boolean(data.isActive),
+          addedBy: String(data.addedBy || ''),
+          activatedUid: String(data.activatedUid || ''),
+          createdAt: toIso(data.createdAt),
+          updatedAt: toIso(data.updatedAt),
         });
       });
       onData(items);
@@ -746,13 +789,104 @@ export async function addAdminAccount(
   try {
     await setDoc(doc(db, 'admins', cleanUid), {
       uid: cleanUid,
-      email: email.trim().slice(0, 200),
-      displayName: displayName.trim().slice(0, 120),
+      email: normalizeAdminEmail(email).slice(0, 200),
+      displayName: displayName.trim().slice(0, 120) || 'Bạn quản trị',
       addedBy: addedByUid.slice(0, 128),
+      role: 'co_admin',
       createdAt: serverTimestamp(),
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function upsertAdminInvite(
+  input: {
+    email: string;
+    displayName: string;
+    note?: string;
+    isActive?: boolean;
+  },
+  addedByUid: string
+): Promise<void> {
+  const normalizedEmail = normalizeAdminEmail(input.email);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+    throw new Error('Địa chỉ Gmail / Email không hợp lệ.');
+  }
+  const emailHash = await hashAdminEmail(normalizedEmail);
+  const path = `admin_invites/${emailHash}`;
+  const inviteRef = doc(db, 'admin_invites', emailHash);
+  const cleanName = input.displayName.trim().slice(0, 120) || normalizedEmail;
+  const cleanNote = (input.note || '').trim().slice(0, 200);
+  const isActive = input.isActive ?? true;
+  const cleanUid = addedByUid.slice(0, 128);
+
+  try {
+    const existing = await getDoc(inviteRef);
+    const batch = writeBatch(db);
+    if (existing.exists()) {
+      const existingUid = String(existing.data()?.activatedUid || '').trim();
+      batch.update(inviteRef, {
+        displayName: cleanName,
+        note: cleanNote,
+        isActive,
+        activatedUid: isActive ? existingUid : '',
+        updatedAt: serverTimestamp(),
+      });
+      if (!isActive && existingUid) {
+        batch.delete(doc(db, 'admins', sanitizeId(existingUid)));
+      }
+    } else {
+      batch.set(inviteRef, {
+        emailHash,
+        email: normalizedEmail.slice(0, 200),
+        displayName: cleanName,
+        note: cleanNote,
+        isActive,
+        addedBy: cleanUid,
+        activatedUid: '',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function toggleAdminInviteActive(
+  invite: AdminInviteRecord,
+  nextActive: boolean
+): Promise<void> {
+  const path = `admin_invites/${invite.emailHash}`;
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'admin_invites', invite.emailHash), {
+      isActive: nextActive,
+      activatedUid: nextActive ? invite.activatedUid : '',
+      updatedAt: serverTimestamp(),
+    });
+    if (!nextActive && invite.activatedUid) {
+      batch.delete(doc(db, 'admins', sanitizeId(invite.activatedUid)));
+    }
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteAdminInvite(invite: AdminInviteRecord): Promise<void> {
+  const path = `admin_invites/${invite.emailHash}`;
+  try {
+    const batch = writeBatch(db);
+    batch.delete(doc(db, 'admin_invites', invite.emailHash));
+    if (invite.activatedUid) {
+      batch.delete(doc(db, 'admins', sanitizeId(invite.activatedUid)));
+    }
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
 

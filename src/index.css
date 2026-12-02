@@ -12,10 +12,14 @@
     font-family: var(--font-sans);
     background-color: #f8fafc;
     color: #0f172a;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
   }
 
   h1, h2, h3, h4, .font-display {
     font-family: var(--font-display);
+    letter-spacing: -0.015em;
   }
 
   .font-mono-num {
@@ -24,17 +28,30 @@
   }
 }
 
-/* KaTeX overflow protection & clean rendering */
+/* KaTeX overflow protection & Vietnamese typography harmonization */
 .katex-display {
   overflow-x: auto;
   overflow-y: hidden;
-  padding: 0.4rem 0;
-  margin: 0.5rem 0;
+  padding: 0.5rem 0.25rem;
+  margin: 0.45rem 0;
   max-width: 100%;
+  scrollbar-width: thin;
 }
 
 .katex {
   font-size: 1.03em;
+  line-height: 1.45;
+  text-rendering: auto;
+}
+
+.katex .mtext,
+.katex .text {
+  font-family: var(--font-sans), 'Times New Roman', serif;
+  font-size: 0.9em;
+}
+
+.math-prose {
+  overflow-wrap: anywhere;
 }
 
 /* Custom crisp blue range slider */

@@ -109,14 +109,14 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
               <BookOpen className="w-5 h-5 text-sky-200 shrink-0 mt-0.5" />
               <div>
                 <div className="font-semibold">Công thức KaTeX & Hình vẽ chuẩn SGK</div>
-                <div className="text-xs text-blue-100">Hiển thị sắc nét mệnh đề, tập hợp, vectơ, parabol, conic và xác suất cổ điển.</div>
+                <div className="text-xs text-blue-100">Hiển thị sắc nét mệnh đề, tập hợp, vectơ, parabol, conic, thống kê và xác suất cổ điển.</div>
               </div>
             </div>
             <div className="flex items-start gap-3">
               <Compass className="w-5 h-5 text-sky-200 shrink-0 mt-0.5" />
               <div>
-                <div className="font-semibold">Gia sư Socratic & Chấm ảnh viết tay</div>
-                <div className="text-xs text-blue-100">Không đưa đáp án ngay — dẫn dắt từng bước và chỉ rõ đúng/sai từng dòng bài tự luận.</div>
+                <div className="font-semibold">Mô phỏng trực quan & Casio fx-580VN X</div>
+                <div className="text-xs text-blue-100">Thực hành bấm máy tính ảo từng bài học, nhận biết lỗi sai thao tác và dẫn dắt Socratic.</div>
               </div>
             </div>
             <div className="flex items-start gap-3">
@@ -145,7 +145,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-50 border border-blue-200 text-blue-800 text-xs font-semibold hover:bg-blue-100 transition-colors shrink-0"
               >
                 <ShieldCheck className="w-3.5 h-3.5 text-blue-700" />
-                Quản trị viên
+                Quản trị / Bạn quản trị
               </button>
             )}
           </div>

@@ -183,19 +183,28 @@ function renderKatexSafe(expr: string, displayMode: boolean): { html: string | n
 }
 
 function renderFormattedText(text: string, keyPrefix: string): React.ReactNode[] {
-  // Replace unescaped \$ with $
+  // Replace escaped \$ with $
   const cleaned = text.replace(/\\\$/g, '$');
   const lines = cleaned.split('\n');
   const nodes: React.ReactNode[] = [];
 
   lines.forEach((line, lineIdx) => {
-    const boldParts = line.split(/(\*\*[^*]+\*\*)/g);
-    boldParts.forEach((part, partIdx) => {
+    const tokenParts = line.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
+    tokenParts.forEach((part, partIdx) => {
       if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
         nodes.push(
           <strong key={`${keyPrefix}-${lineIdx}-${partIdx}`} className="font-semibold text-slate-900">
             {part.slice(2, -2)}
           </strong>
+        );
+      } else if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
+        nodes.push(
+          <code
+            key={`${keyPrefix}-${lineIdx}-${partIdx}`}
+            className="mx-0.5 px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 font-mono-num text-[0.88em] font-semibold text-blue-900"
+          >
+            {part.slice(1, -1)}
+          </code>
         );
       } else if (part) {
         nodes.push(
@@ -248,7 +257,7 @@ export const MathRenderer: React.FC<MathRendererProps> = ({ content = '', classN
         return (
           <span
             key={idx}
-            className="inline-block align-middle mx-0.5"
+            className="inline align-baseline mx-0.5"
             dangerouslySetInnerHTML={{ __html: html }}
           />
         );

@@ -741,7 +741,9 @@ export const ExamPracticeTab: React.FC<ExamPracticeTabProps> = ({
           {/* Mastery Progress Bar */}
           <div className="space-y-1.5 pt-1">
             <div className="flex items-center justify-between text-xs font-semibold text-slate-700">
-              <span>Mức độ thành thạo dạng bài: {topic.title}</span>
+              <span>
+                Mức độ thành thạo dạng bài: <MathRenderer content={topic.title} />
+              </span>
               <span className="font-mono-num text-blue-700">
                 {Math.round((topicMastery?.bestScore ?? scoreReport.totalScore) * 10)}%
               </span>

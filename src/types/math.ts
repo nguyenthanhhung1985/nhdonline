@@ -43,7 +43,11 @@ export type SvgDiagramKind =
   | 'triangle_law'
   | 'logic_venn'
   | 'sequence_bars'
-  | 'bayes_tree';
+  | 'bayes_tree'
+  | 'stats_boxplot'
+  | 'line_coord_10'
+  | 'counting_pascal_10'
+  | 'prob_classical_10';
 
 export interface CoreKnowledgeItem {
   title: string;
@@ -212,6 +216,56 @@ export interface TopicMastery {
   lastUpdated: string;
 }
 
+export type CalculatorModeKey = 'CALC' | 'EQN' | 'INEQ' | 'TABLE' | 'VECTOR' | 'STATS';
+
+export interface CalculatorStepItem {
+  stepTitle: string;
+  keys: string[];
+  screenText: string;
+  explanation: string;
+}
+
+export interface CalculatorPracticeTask {
+  title: string;
+  prompt: string;
+  recommendedMode: CalculatorModeKey;
+  answerLabel: string;
+  placeholder: string;
+  acceptedAnswers: string[];
+  hint: string;
+  solutionSteps: string;
+  prefillPreset?: {
+    mode: CalculatorModeKey;
+    angleUnit?: 'DEG' | 'RAD';
+    calcExpr?: string;
+    calcX?: string;
+  };
+}
+
+export interface CalculatorMistakeItem {
+  mistake: string;
+  symptom: string;
+  fix: string;
+}
+
+export interface CalculatorGuideItem {
+  topicId: string;
+  casioModel: string;
+  modeKey: CalculatorModeKey;
+  modeLabel: string;
+  defaultVideoUrl: string;
+  defaultVideoTitle: string;
+  videoSearchQuery: string;
+  videoNote: string;
+  workedExampleTitle: string;
+  workedExamplePrompt: string;
+  keySequence: string[];
+  steps: CalculatorStepItem[];
+  workedExampleResult: string;
+  practiceTask: CalculatorPracticeTask;
+  mistakes: CalculatorMistakeItem[];
+}
+
 export interface StudentProfile {
   name: string;
   className: string;
@@ -221,6 +275,7 @@ export interface StudentProfile {
   lastActiveDate: string;
   masteryByTopic: Record<string, TopicMastery>;
   videoUrlsByTopic: Record<string, string>;
+  calculatorVideoUrlsByTopic?: Record<string, string>;
 }
 
 export interface WebhookReportPayload {
@@ -245,7 +300,22 @@ export interface AdminAccountRecord {
   email: string;
   displayName: string;
   addedBy: string;
+  role?: 'admin' | 'co_admin';
+  inviteId?: string;
+  note?: string;
   createdAt?: string;
+}
+
+export interface AdminInviteRecord {
+  emailHash: string;
+  email: string;
+  displayName: string;
+  note: string;
+  isActive: boolean;
+  addedBy: string;
+  activatedUid: string;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface LessonConfigRecord {

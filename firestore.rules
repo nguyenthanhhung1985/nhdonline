@@ -15,7 +15,7 @@ service cloud.firestore {
       return phone is string && phone.size() >= 9 && phone.size() <= 15 && phone.matches('^[0-9]{9,15}$');
     }
 
-    function isValidPhoneHash(hash) {
+    function isValidHash(hash) {
       return hash is string && hash.size() == 64 && hash.matches('^[a-f0-9]{64}$');
     }
 
@@ -35,8 +35,16 @@ service cloud.firestore {
       return isSignedIn() && request.auth.token.email_verified == true;
     }
 
+    function hasVerifiedEmail() {
+      return isVerifiedUser() && request.auth.token.email is string;
+    }
+
+    function authEmailLower() {
+      return request.auth.token.email.lower();
+    }
+
     function isBootstrapAdmin() {
-      return isVerifiedUser() && request.auth.token.email == 'nguyenthanhhung1985pc@gmail.com';
+      return hasVerifiedEmail() && authEmailLower() == 'nguyenthanhhung1985pc@gmail.com';
     }
 
     function isAdmin() {
@@ -46,12 +54,35 @@ service cloud.firestore {
     // 3. Entity Validation Blueprints
     function isValidAdminAccount(data) {
       return data.keys().hasAll(['uid', 'email', 'displayName', 'addedBy', 'createdAt'])
-        && data.keys().hasOnly(['uid', 'email', 'displayName', 'addedBy', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'addedBy', 'createdAt', 'role', 'inviteId', 'note'])
         && isValidId(data.uid)
         && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
         && data.addedBy is string && data.addedBy.size() >= 1 && data.addedBy.size() <= 128
-        && data.createdAt is timestamp;
+        && data.createdAt is timestamp
+        && (!('role' in data) || (data.role is string && data.role in ['admin', 'co_admin']))
+        && (!('inviteId' in data) || isValidHash(data.inviteId))
+        && (!('note' in data) || (data.note is string && data.note.size() <= 200));
+    }
+
+    function isValidAdminInvite(data) {
+      return data.keys().hasAll([
+        'emailHash', 'email', 'displayName', 'note', 'isActive',
+        'addedBy', 'activatedUid', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'emailHash', 'email', 'displayName', 'note', 'isActive',
+        'addedBy', 'activatedUid', 'createdAt', 'updatedAt'
+      ])
+      && isValidHash(data.emailHash)
+      && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+      && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+      && data.note is string && data.note.size() <= 200
+      && data.isActive is bool
+      && data.addedBy is string && data.addedBy.size() >= 1 && data.addedBy.size() <= 128
+      && data.activatedUid is string && data.activatedUid.size() <= 128
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
     }
 
     function isValidLessonConfig(data) {
@@ -93,7 +124,7 @@ service cloud.firestore {
       return data.keys().hasAll(['phone', 'phoneHash', 'studentName', 'className', 'note', 'isActive', 'updatedBy', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly(['phone', 'phoneHash', 'studentName', 'className', 'note', 'isActive', 'updatedBy', 'createdAt', 'updatedAt'])
         && isValidPhoneDigits(data.phone)
-        && isValidPhoneHash(data.phoneHash)
+        && isValidHash(data.phoneHash)
         && data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 100
         && data.className is string && data.className.size() <= 40
         && data.note is string && data.note.size() <= 200
@@ -106,7 +137,7 @@ service cloud.firestore {
     function isValidStudentLoginIndex(data) {
       return data.keys().hasAll(['phoneHash', 'isActive', 'updatedBy', 'updatedAt'])
         && data.keys().hasOnly(['phoneHash', 'isActive', 'updatedBy', 'updatedAt'])
-        && isValidPhoneHash(data.phoneHash)
+        && isValidHash(data.phoneHash)
         && data.isActive is bool
         && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
         && data.updatedAt is timestamp;
@@ -141,21 +172,68 @@ service cloud.firestore {
 
     // 4. Collection Rules
     match /admins/{adminId} {
-      allow get: if isValidId(adminId) && (isAdmin() || (isVerifiedUser() && request.auth.uid == adminId));
+      allow get: if isValidId(adminId) && (isBootstrapAdmin() || isAdmin() || (isVerifiedUser() && request.auth.uid == adminId));
       allow list: if isBootstrapAdmin();
-      allow create: if isAdmin()
-        && isValidId(adminId)
+      allow create: if isValidId(adminId)
         && isValidAdminAccount(incoming())
         && incoming().uid == adminId
-        && incoming().addedBy == request.auth.uid
-        && incoming().createdAt == request.time;
-      allow update: if isAdmin()
+        && incoming().createdAt == request.time
+        && (
+          (isBootstrapAdmin() && incoming().addedBy == request.auth.uid) ||
+          (
+            hasVerifiedEmail()
+            && request.auth.uid == adminId
+            && 'inviteId' in incoming()
+            && isValidHash(incoming().inviteId)
+            && exists(/databases/$(database)/documents/admin_invites/$(incoming().inviteId))
+            && get(/databases/$(database)/documents/admin_invites/$(incoming().inviteId)).data.isActive == true
+            && get(/databases/$(database)/documents/admin_invites/$(incoming().inviteId)).data.email.lower() == authEmailLower()
+            && incoming().email.lower() == authEmailLower()
+            && incoming().addedBy == get(/databases/$(database)/documents/admin_invites/$(incoming().inviteId)).data.addedBy
+            && (!('role' in incoming()) || incoming().role == 'co_admin')
+          )
+        );
+      allow update: if isBootstrapAdmin()
         && isValidId(adminId)
         && isValidAdminAccount(incoming())
         && incoming().uid == existing().uid
+        && incoming().addedBy == existing().addedBy
         && incoming().createdAt == existing().createdAt
-        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName']);
-      allow delete: if isAdmin() && isValidId(adminId) && adminId != request.auth.uid;
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'role', 'note']);
+      allow delete: if isBootstrapAdmin() && isValidId(adminId) && adminId != request.auth.uid;
+    }
+
+    match /admin_invites/{inviteId} {
+      allow get: if isValidHash(inviteId) && (
+        isBootstrapAdmin() ||
+        (hasVerifiedEmail() && resource != null && existing().email.lower() == authEmailLower())
+      );
+      allow list: if isBootstrapAdmin();
+      allow create: if isBootstrapAdmin()
+        && isValidHash(inviteId)
+        && isValidAdminInvite(incoming())
+        && incoming().emailHash == inviteId
+        && incoming().addedBy == request.auth.uid
+        && incoming().activatedUid == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidHash(inviteId)
+        && isValidAdminInvite(incoming())
+        && incoming().emailHash == existing().emailHash
+        && incoming().email == existing().email
+        && incoming().addedBy == existing().addedBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isBootstrapAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'note', 'isActive', 'activatedUid', 'updatedAt'])) ||
+          (hasVerifiedEmail()
+            && existing().isActive == true
+            && existing().email.lower() == authEmailLower()
+            && incoming().activatedUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['activatedUid', 'updatedAt']))
+        );
+      allow delete: if isBootstrapAdmin() && isValidHash(inviteId);
     }
 
     match /lesson_configs/{topicId} {
@@ -179,7 +257,7 @@ service cloud.firestore {
 
     match /announcements/{announcementId} {
       allow get: if isValidId(announcementId) && (existing().isActive == true || isAdmin());
-      allow list: if resource.data.isActive == true || isBootstrapAdmin();
+      allow list: if resource.data.isActive == true || isAdmin();
       allow create: if isAdmin()
         && isValidId(announcementId)
         && isValidAnnouncement(incoming())
@@ -220,7 +298,7 @@ service cloud.firestore {
     // Admin-only PII collection for student phone numbers
     match /student_phones/{phoneId} {
       allow get: if isValidPhoneDigits(phoneId) && isAdmin();
-      allow list: if isBootstrapAdmin();
+      allow list: if isAdmin();
       allow create: if isAdmin()
         && isValidPhoneDigits(phoneId)
         && isValidStudentPhone(incoming())
@@ -241,27 +319,27 @@ service cloud.firestore {
 
     // Zero-PII hashed lookup index for student login verification
     match /student_login_index/{phoneHash} {
-      allow get: if isValidPhoneHash(phoneHash);
+      allow get: if isValidHash(phoneHash);
       allow list: if false;
       allow create: if isAdmin()
-        && isValidPhoneHash(phoneHash)
+        && isValidHash(phoneHash)
         && isValidStudentLoginIndex(incoming())
         && incoming().phoneHash == phoneHash
         && incoming().updatedBy == request.auth.uid
         && incoming().updatedAt == request.time;
       allow update: if isAdmin()
-        && isValidPhoneHash(phoneHash)
+        && isValidHash(phoneHash)
         && isValidStudentLoginIndex(incoming())
         && incoming().phoneHash == existing().phoneHash
         && incoming().updatedBy == request.auth.uid
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['isActive', 'updatedBy', 'updatedAt']);
-      allow delete: if isAdmin() && isValidPhoneHash(phoneHash);
+      allow delete: if isAdmin() && isValidHash(phoneHash);
     }
 
     match /exam_reports/{reportId} {
       allow get: if isAdmin() && isValidId(reportId);
-      allow list: if isBootstrapAdmin();
+      allow list: if isAdmin();
       allow create: if isValidId(reportId)
         && isValidExamReport(incoming())
         && incoming().id == reportId

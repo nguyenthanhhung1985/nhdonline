@@ -289,6 +289,67 @@ const MathSvgDiagram: React.FC<{ kind: SvgDiagramKind; caption: string }> = ({ k
             <text x="286" y="139" fontSize="10.5" fontWeight="600" fill="#0f172a">Ā∩B</text>
           </g>
         )}
+
+        {kind === 'stats_boxplot' && (
+          <g>
+            <line x1="35" y1="168" x2="325" y2="168" stroke="#475569" strokeWidth="1.4" markerEnd="url(#arrow-axis)" />
+            <line x1="65" y1="100" x2="115" y2="100" stroke="#1d4ed8" strokeWidth="2.2" />
+            <line x1="230" y1="100" x2="290" y2="100" stroke="#1d4ed8" strokeWidth="2.2" />
+            <line x1="65" y1="86" x2="65" y2="114" stroke="#1d4ed8" strokeWidth="2.2" />
+            <line x1="290" y1="86" x2="290" y2="114" stroke="#1d4ed8" strokeWidth="2.2" />
+            <rect x="115" y="72" width="115" height="56" rx="4" fill="#dbeafe" stroke="#1d4ed8" strokeWidth="2.2" />
+            <line x1="168" y1="72" x2="168" y2="128" stroke="#0284c7" strokeWidth="2.8" />
+            <circle cx="168" cy="100" r="3.5" fill="#1e40af" />
+            <line x1="115" y1="142" x2="230" y2="142" stroke="#059669" strokeWidth="1.6" />
+            <text x="53" y="184" fontSize="10" fontWeight="600" fill="#475569">min</text>
+            <text x="108" y="64" fontSize="11" fontWeight="700" fill="#1e3a8a">Q₁</text>
+            <text x="155" y="64" fontSize="11" fontWeight="700" fill="#0284c7">Med (Q₂)</text>
+            <text x="223" y="64" fontSize="11" fontWeight="700" fill="#1e3a8a">Q₃</text>
+            <text x="278" y="184" fontSize="10" fontWeight="600" fill="#475569">max</text>
+            <text x="148" y="156" fontSize="10.5" fontWeight="700" fill="#065f46">ΔQ = Q₃ - Q₁</text>
+          </g>
+        )}
+
+        {kind === 'line_coord_10' && (
+          <g>
+            <line x1="30" y1="165" x2="330" y2="165" stroke="#475569" strokeWidth="1.4" markerEnd="url(#arrow-axis)" />
+            <line x1="80" y1="200" x2="80" y2="20" stroke="#475569" strokeWidth="1.4" markerEnd="url(#arrow-axis)" />
+            <line x1="55" y1="145" x2="295" y2="45" stroke="#1d4ed8" strokeWidth="2.4" />
+            <line x1="175" y1="95" x2="149" y2="33" stroke="#dc2626" strokeWidth="2.2" markerEnd="url(#arrow-axis)" />
+            <line x1="175" y1="95" x2="238" y2="69" stroke="#059669" strokeWidth="2.2" markerEnd="url(#arrow-axis)" />
+            <polyline points="171,86 180,82 184,91" fill="none" stroke="#334155" strokeWidth="1.3" />
+            <circle cx="175" cy="95" r="4" fill="#1d4ed8" stroke="#fff" strokeWidth="1.5" />
+            <text x="298" y="45" fontSize="10.5" fontWeight="700" fill="#1d4ed8">Δ: ax + by + c = 0</text>
+            <text x="155" y="34" fontSize="10.5" fontWeight="700" fill="#dc2626">VTPT n⃗(a; b)</text>
+            <text x="235" y="84" fontSize="10.5" fontWeight="700" fill="#065f46">VTCP u⃗(-b; a)</text>
+            <text x="180" y="112" fontSize="10" fontWeight="600" fill="#1e3a8a">M₀(x₀; y₀)</text>
+          </g>
+        )}
+
+        {kind === 'counting_pascal_10' && (
+          <g>
+            <text x="180" y="36" textAnchor="middle" fontSize="11" fontWeight="700" fill="#1e3a8a">Tam giác Pascal &amp; Hệ số Cₙᵏ</text>
+            <text x="180" y="64" textAnchor="middle" fontSize="11" fontWeight="600" fill="#475569">n = 2:   1   2   1</text>
+            <text x="180" y="92" textAnchor="middle" fontSize="11" fontWeight="600" fill="#334155">n = 3:   1   3   3   1</text>
+            <rect x="65" y="106" width="230" height="26" rx="5" fill="#eff6ff" stroke="#93c5fd" strokeWidth="1.2" />
+            <text x="180" y="123" textAnchor="middle" fontSize="12" fontWeight="700" fill="#1d4ed8">n = 4:   1    4    6    4    1</text>
+            <rect x="45" y="140" width="270" height="28" rx="5" fill="#dbeafe" stroke="#1d4ed8" strokeWidth="1.4" />
+            <text x="180" y="158" textAnchor="middle" fontSize="12" fontWeight="700" fill="#1e3a8a">n = 5:   1    5   10   10    5    1</text>
+            <text x="180" y="190" textAnchor="middle" fontSize="10" fontWeight="600" fill="#0284c7">Cₙᵏ + Cₙᵏ⁺¹ = Cₙ₊₁ᵏ⁺¹</text>
+          </g>
+        )}
+
+        {kind === 'prob_classical_10' && (
+          <g>
+            <rect x="45" y="30" width="270" height="150" rx="12" fill="#eff6ff" stroke="#1d4ed8" strokeWidth="2" />
+            <text x="58" y="50" fontSize="12" fontWeight="700" fill="#1e3a8a">Không gian mẫu Ω</text>
+            <circle cx="135" cy="112" r="48" fill="#bfdbfe" stroke="#1d4ed8" strokeWidth="2" />
+            <text x="135" y="108" textAnchor="middle" fontSize="12" fontWeight="700" fill="#1e3a8a">Biến cố A</text>
+            <text x="135" y="126" textAnchor="middle" fontSize="10.5" fontWeight="600" fill="#1d4ed8">P(A) = n(A)/n(Ω)</text>
+            <text x="245" y="108" textAnchor="middle" fontSize="11.5" fontWeight="700" fill="#0369a1">Biến cố đối Ā</text>
+            <text x="245" y="126" textAnchor="middle" fontSize="10.5" fontWeight="600" fill="#0284c7">P(Ā) = 1 - P(A)</text>
+          </g>
+        )}
       </svg>
       <figcaption className="mt-2.5 text-xs text-slate-600 text-center font-medium">
         <MathRenderer content={caption} />
@@ -311,15 +372,15 @@ export const CoreKnowledgeTab: React.FC<CoreKnowledgeTabProps> = ({ topic }) => 
             {topic.theorems.map((th, idx) => (
               <div
                 key={idx}
-                className="bg-slate-50 border border-blue-100 rounded-xl p-4 space-y-2"
+                className="bg-slate-50/80 border border-blue-100 rounded-xl p-4 space-y-2.5"
               >
-                <div className="text-sm font-bold text-blue-950">
+                <div className="text-sm font-bold text-blue-950 leading-snug">
                   <MathRenderer content={th.title} />
                 </div>
-                <div className="bg-white border border-slate-200 rounded-lg px-3 py-2 text-slate-900 overflow-x-auto">
+                <div className="bg-white border border-blue-100 rounded-lg px-4 py-3 text-slate-900 overflow-x-auto shadow-2xs">
                   <MathRenderer content={th.formula} />
                 </div>
-                <div className="text-xs text-slate-600">
+                <div className="text-xs text-slate-600 leading-relaxed">
                   <MathRenderer content={th.note} />
                 </div>
               </div>
