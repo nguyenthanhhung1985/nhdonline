@@ -10,5 +10,11 @@ export function isStaticHostingMode(): boolean {
   );
 }
 
+export function supportsStandaloneExport(): boolean {
+  if (typeof window === 'undefined') return false;
+  if (isStaticHostingMode()) return false;
+  return !window.location.hostname.endsWith('.vercel.app');
+}
+
 export const STANDALONE_AI_UNAVAILABLE_MSG =
   'Tính năng AI (sinh đề, gợi ý Socratic, chấm bài tự luận) cần chạy qua máy chủ Node (/api/*) để bảo mật khóa API. Trên tệp HTML tĩnh hoặc GitHub Pages, bạn vẫn sử dụng đầy đủ Lý thuyết, Công thức KaTeX, Lỗi sai thường gặp và 25 Mô phỏng trực quan.';

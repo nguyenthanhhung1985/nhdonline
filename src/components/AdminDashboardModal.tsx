@@ -65,7 +65,10 @@ import {
   StudentPhoneRecord,
 } from '../types/math';
 import { MathRenderer } from './MathRenderer';
-import { isStandaloneFileMode, isStaticHostingMode } from '../utils/runtimeEnv';
+import {
+  isStandaloneFileMode,
+  supportsStandaloneExport,
+} from '../utils/runtimeEnv';
 
 interface AdminDashboardModalProps {
   lessonConfigs: Record<string, LessonConfigRecord>;
@@ -868,7 +871,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                 <LogIn className="w-4 h-4" />
                 Đăng nhập bằng Google
               </button>
-              {!isStaticHostingMode() && (
+              {supportsStandaloneExport() && (
                 <div className="pt-4 border-t border-slate-100 space-y-2 text-left">
                   <p className="text-xs font-semibold text-slate-800">
                     Xuất tệp HTML độc lập (mở trực tiếp trên Chrome/Edge)
@@ -1909,7 +1912,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                       {savingSettings ? 'Đang lưu...' : 'Lưu cài đặt'}
                     </button>
 
-                    {!isStaticHostingMode() && (
+                    {supportsStandaloneExport() && (
                       <div className="pt-4 mt-2 border-t border-slate-100 space-y-2">
                         <h5 className="text-xs font-bold text-slate-900">
                           Tải tệp index.html độc lập (gửi qua Zalo / Email)
